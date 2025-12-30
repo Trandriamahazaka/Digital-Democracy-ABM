@@ -25,6 +25,7 @@ participants-own [
   frustration
   vote-history
   its-shadow
+  zealous?
 ]
 
 breed [shadows shadow]
@@ -77,6 +78,7 @@ to generate-participants
     let shadow-number 0
     set shape "circle"
     set archetype rnd:weighted-one-of-list range 4 [x -> (ifelse-value x = 0 [EG] x = 1 [CG] x = 2 [DC][ED]) ]
+    set zealous? ifelse-value random (ifelse-value archetype = 0 [one zEG * (10 - zEG)] archetype = 1 [one zEG * (10 - zCG)] archetype = 2 [one zEG * (10 - zDC)][one zEG * (10 - zED)]) = 0 [true][false]
     set strength []
     set valence []
     foreach policies [policy ->
@@ -204,7 +206,7 @@ end
 to go
   ask participants [
     ifelse not any? statements with [not member? who [vote-history] of myself][commenting][
-      ifelse random round (ifelse-value archetype = 3 [(110 - 10 * comment-frequency) / trolling][(110 - 10 * comment-frequency)]) = 1 [commenting] [voting]
+      ifelse random round (ifelse-value zealous? [(110 - 10 * comment-frequency) / comment-zeal][(110 - 10 * comment-frequency)]) = 1 [commenting] [voting]
     ]
   ]      
   update-python
@@ -216,7 +218,7 @@ to burn-in
   foreach range 7 [x ->
     ask participants [
     ifelse not any? statements with [not member? who [vote-history] of myself][commenting][
-      ifelse random (ifelse-value archetype = 3 [(110 - 10 * comment-frequency) / 2][(110 - 10 * comment-frequency)]) = 1 [commenting] [voting]
+      ifelse random (ifelse-value zealous? [(110 - 10 * comment-frequency) / comment-zeal][(110 - 10 * comment-frequency)]) = 1 [commenting] [voting]
     ]
   ]
   ]
@@ -224,7 +226,7 @@ to burn-in
 end
 
 to commenting
-  let target-policy ifelse-value archetype = 3 [(random 2) + 4] [rnd:weighted-one-of-list policies [x -> item x frustration]]
+  let target-policy rnd:weighted-one-of-list policies [x -> item x frustration]
   let stmt-id 0
   hatch-statements 1 [
     set color green
@@ -232,7 +234,7 @@ to commenting
     setxy 0 0
     set priority 1
     set policy-id target-policy
-    set stance ifelse-value [archetype] of myself = 3 [ifelse-value target-policy = 5 [-3][3]] [item target-policy [valence] of myself]
+    set stance item target-policy [valence] of myself
     set stmt-id who
   ]
   set new-votes lput (list who stmt-id 1) new-votes
@@ -246,7 +248,7 @@ to voting
   
   set new-votes lput (list who [who] of target-statement (get-vote item policy strength item policy valence [stance] of target-statement)) new-votes
   set vote-history lput [who] of target-statement vote-history
-  set frustration map [pol -> ifelse-value pol = [policy-id] of target-statement [0] [item pol frustration + item pol strength]] policies
+  set frustration map [pol -> ifelse-value pol = [policy-id] of target-statement [0] [item pol frustration + (ifelse-value zealous? [frustration-zeal][1]) * item pol strength]] policies
 end
     
 
@@ -301,28 +303,15 @@ end
     <monitor x="575" precision="17" y="305" height="60" fontSize="11" width="100">stress</monitor>
     <monitor x="575" precision="17" y="240" height="60" fontSize="11" width="100">benchmark-stress</monitor>
     <monitor x="575" precision="17" y="175" height="60" fontSize="11" width="100">count statements</monitor>
-    <slider x="25" step="1" y="25" max="10" width="250" display="strength-uniformity" height="50" min="1" direction="Horizontal" default="4.0" variable="strength-uniformity"></slider>
-    <input x="305" multiline="false" y="20" height="60" variable="EG" type="number" width="100">2.0</input>
-    <input x="305" multiline="false" y="85" height="60" variable="CG" type="number" width="100">5.0</input>
-    <input x="415" multiline="false" y="20" height="60" variable="DC" type="number" width="100">5.0</input>
-    <input x="415" multiline="false" y="85" height="60" variable="ED" type="number" width="100">2.0</input>
-    <slider x="25" step="1" y="80" max="10" width="250" display="valence-uniformity" height="50" min="1" direction="Horizontal" default="4.0" variable="valence-uniformity"></slider>
-    <slider x="25" step="1" y="135" max="10" width="250" display="comment-frequency" height="50" min="0" direction="Horizontal" default="2.0" variable="comment-frequency"></slider>
-    <chooser x="25" y="190" height="60" variable="routing" current="0" width="250" display="routing">
+    <slider x="25" step="1" y="225" max="15" width="150" display="number-seeds" height="50" min="0" direction="Horizontal" default="6.0" variable="number-seeds"></slider>
+    <slider x="25" step="1" y="170" max="10" width="150" display="comment-frequency" height="50" min="0" direction="Horizontal" default="3.0" variable="comment-frequency"></slider>
+    <slider x="25" step="1" y="115" max="10" width="150" display="valence-uniformity" height="50" min="1" direction="Horizontal" default="3.0" variable="valence-uniformity"></slider>
+    <slider x="25" step="1" y="60" max="10" width="150" display="strength-uniformity" height="50" min="1" direction="Horizontal" default="3.0" variable="strength-uniformity"></slider>
+    <chooser x="25" y="0" height="60" variable="routing" current="0" width="150" display="routing">
       <choice type="string" value="priority"></choice>
       <choice type="string" value="random"></choice>
     </chooser>
-    <slider x="305" step="1" y="150" max="15" width="210" display="number-seeds" height="50" min="0" direction="Horizontal" default="6.0" variable="number-seeds"></slider>
-    <input x="305" multiline="false" y="205" height="60" variable="trolling" type="number" width="210">3.0</input>
-    <plot x="305" autoPlotX="true" yMax="0.1" autoPlotY="true" y="275" xMin="0.0" height="175" legend="false" xMax="10.0" yMin="0.0" width="230" display="disparity">
-      <setup></setup>
-      <update></update>
-      <pen interval="1.0" mode="0" display="default" color="-16777216" legend="true">
-        <setup></setup>
-        <update>plot disparity</update>
-      </pen>
-    </plot>
-    <plot x="25" autoPlotX="true" yMax="0.5" autoPlotY="true" y="265" xMin="0.0" height="185" legend="false" xMax="10.0" yMin="0.0" width="250" display="stress">
+    <plot x="25" autoPlotX="true" yMax="0.5" autoPlotY="true" y="280" xMin="0.0" height="185" legend="false" xMax="10.0" yMin="0.0" width="250" display="stress">
       <setup></setup>
       <update></update>
       <pen interval="1.0" mode="0" display="default" color="-16777216" legend="true">
@@ -334,6 +323,24 @@ end
         <update><![CDATA[if ticks > 0 [plot benchmark-stress]]]></update>
       </pen>
     </plot>
+    <plot x="280" autoPlotX="true" yMax="0.1" autoPlotY="true" y="280" xMin="0.0" height="185" legend="false" xMax="10.0" yMin="0.0" width="230" display="disparity">
+      <setup></setup>
+      <update></update>
+      <pen interval="1.0" mode="0" display="default" color="-16777216" legend="true">
+        <setup></setup>
+        <update><![CDATA[if ticks > 0 [plot disparity]]]></update>
+      </pen>
+    </plot>
+    <input x="505" multiline="false" y="100" height="60" variable="comment-zeal" type="number" width="100">10.0</input>
+    <input x="505" multiline="false" y="30" height="60" variable="frustration-zeal" type="number" width="100">10.0</input>
+    <input x="180" multiline="false" y="20" height="60" variable="EG" type="number" width="100">0.0</input>
+    <input x="180" multiline="false" y="85" height="60" variable="CG" type="number" width="100">1.0</input>
+    <input x="180" multiline="false" y="150" height="60" variable="DC" type="number" width="100">1.0</input>
+    <input x="180" multiline="false" y="215" height="60" variable="ED" type="number" width="100">0.0</input>
+    <input x="285" multiline="false" y="215" height="60" variable="zED" type="number" width="100">1.0</input>
+    <input x="285" multiline="false" y="150" height="60" variable="zDC" type="number" width="100">0.0</input>
+    <input x="285" multiline="false" y="85" height="60" variable="zCG" type="number" width="100">0.0</input>
+    <input x="285" multiline="false" y="20" height="60" variable="zEG" type="number" width="100">0.0</input>
   </widgets>
   <info>## WHAT IS IT?
 
